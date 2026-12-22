@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -277,13 +279,27 @@ func TestErrors(t *testing.T) {
 
 func TestKeyFromEnv(t *testing.T) {
 	t.Setenv("COURIER_KEY", "crr_live_env")
-	if New("").key != "crr_live_env" || New("crr_live_x").key != "crr_live_x" {
+	if *New("").key != "crr_live_env" || *New("crr_live_x").key != "crr_live_x" {
 		t.Error("COURIER_KEY not used for an empty key only")
 	}
 	t.Setenv("COURIER_KEY", "")
 	_, err := New("", WithBaseURL("http://127.0.0.1:1")).App(context.Background())
 	if !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("no key: %v", err)
+	}
+}
+
+func TestKeyNeverLeaks(t *testing.T) {
+	key := "crr_live_" + strings.Repeat("ab", 16)
+	c, _ := newTest(t, answer{status: 401, body: `{"error":{"code":"invalid_key","message":"invalid key"}}`})
+	k := apiKey(key)
+	c.key = &k
+	_, err := c.App(context.Background())
+	_, netErr := New(key, WithBaseURL("http://127.0.0.1:1"), WithMaxRetries(0)).App(context.Background())
+	for _, s := range []string{fmt.Sprint(c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c), fmt.Sprintf("%v", *c), fmt.Sprintf("%+v %x %q", *c, *c.key, *c.key), err.Error(), netErr.Error()} {
+		if strings.Contains(s, key) || strings.Contains(s, strings.Repeat("ab", 16)) {
+			t.Errorf("key leaked in %q", s)
+		}
 	}
 }
 

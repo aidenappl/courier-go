@@ -49,7 +49,9 @@ const (
 // Client calls Courier's /v1 API with one app's server key. It is safe for
 // concurrent use.
 type Client struct {
-	key        string
+	// key is behind a pointer so printing a Client by value shows an
+	// address, never the key (fmt can't call String on unexported fields).
+	key        *apiKey
 	baseURL    string
 	http       *http.Client
 	timeout    time.Duration
@@ -96,13 +98,44 @@ func New(key string, opts ...Option) *Client {
 	if key == "" {
 		key = os.Getenv("COURIER_KEY")
 	}
-	c := &Client{key: key, baseURL: DefaultBaseURL, http: http.DefaultClient, timeout: DefaultTimeout,
+	k := apiKey(key)
+	c := &Client{key: &k, baseURL: DefaultBaseURL, http: http.DefaultClient, timeout: DefaultTimeout,
 		maxRetries: DefaultMaxRetries, backoff: defaultBackoff}
 	for _, o := range opts {
 		o(c)
 	}
 	return c
 }
+
+// String keeps the key out of logs: fmt prints a Client as this.
+func (c *Client) String() string {
+	return "courier.Client{" + c.baseURL + ", key " + c.key.String() + "}"
+}
+
+// GoString is String, for %#v.
+func (c *Client) GoString() string { return c.String() }
+
+// apiKey is the key, which formats as its prefix only, whatever the verb,
+// even inside a Client printed by value.
+type apiKey string
+
+func (k apiKey) String() string {
+	for _, p := range []string{"crr_live_", "crr_test_"} {
+		if strings.HasPrefix(string(k), p) {
+			return p + "[redacted]"
+		}
+	}
+	if k == "" {
+		return "(none)"
+	}
+	return "[redacted]"
+}
+
+// GoString is String, for %#v.
+func (k apiKey) GoString() string { return k.String() }
+
+// Format is String for every verb (%x and %q included).
+func (k apiKey) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, k.String()) }
 
 // defaultBackoff is 500 ms, 1 s, 2 s, ... capped at 8 s, with up to 25%
 // jitter.
@@ -118,7 +151,7 @@ const maxRetryAfter = time.Minute
 // network errors with the same bytes and headers, so an Idempotency-Key is
 // the same on every attempt. out receives a 2xx JSON answer.
 func (c *Client) do(ctx context.Context, method, path string, body any, idemKey string, out any) error {
-	if c.key == "" {
+	if *c.key == "" {
 		return &Error{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "no key: pass one to courier.New or set COURIER_KEY"}
 	}
 	var raw []byte
@@ -163,7 +196,7 @@ func (c *Client) attempt(ctx context.Context, method, path string, raw []byte, i
 	if err != nil {
 		return fmt.Errorf("courier: %w", err), 0, false
 	}
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Authorization", "Bearer "+string(*c.key))
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "courier-go/"+Version)
 	if raw != nil {
