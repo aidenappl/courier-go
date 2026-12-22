@@ -78,6 +78,12 @@ suppressions): `client.Validate(ctx, "sam@gmial.com", "")` → `Result: "risky",
 Suggestion: "sam@gmail.com"`. `App` returns the key's app (a cheap key check) and
 `Message` fetches one message with its events.
 
+`Resubscribe` undoes an unsubscribe when the person opts in again (a confirmed
+newsletter sign-up, a notification setting turned back on):
+`client.Resubscribe(ctx, "sam@example.org", "newsletter")`. An empty group lifts the
+app-wide unsubscribe. It never lifts bounces, complaints or manual blocks; `Suppressed`
+says if the address is still blocked for that group and why.
+
 ## Idempotency and retries
 
 - Every send carries an `Idempotency-Key`: `Message.IdempotencyKey`, or one generated per
@@ -162,7 +168,7 @@ The webhook must use the `courier` format (the default), not `sendgrid`.
 
 ## Not wrapped yet
 
-Templates, suppressions, groups, webhook management and message listing are in the API
+Templates, suppression listing and editing (beyond `Resubscribe`), groups, webhook management and message listing are in the API
 (see the OpenAPI description) but not in this client yet. Call them with any HTTP client
 and the same key.
 

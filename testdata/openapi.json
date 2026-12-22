@@ -1047,6 +1047,123 @@
         }
       }
     },
+    "/v1/suppressions/resubscribe": {
+      "post": {
+        "operationId": "resubscribe",
+        "summary": "Lift an unsubscribe after a person opts in again",
+        "tags": [
+          "Suppressions"
+        ],
+        "description": "Removes the app's own `unsubscribe` suppression for the address in one unsubscribe group, or its app-wide unsubscribe when `group` is empty. Call it only when the person has opted in again (for example a confirmed newsletter sign-up). Bounces, complaints, manual and imported blocks, and the org-wide rows, are never lifted here. `suppressed` is the reason the address is still blocked for that group, or null when it can be sent to.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string",
+                    "description": "Unsubscribe group slug; empty for the app-wide unsubscribe."
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done (also when there was nothing to lift).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "group": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "integer",
+                      "description": "Unsubscribe rows removed (0 or 1)."
+                    },
+                    "suppressed": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "bounce",
+                        "complaint",
+                        "unsubscribe",
+                        "manual",
+                        "import",
+                        null
+                      ],
+                      "description": "Why the address is still suppressed for the group, or null."
+                    }
+                  },
+                  "required": [
+                    "email",
+                    "group",
+                    "removed",
+                    "suppressed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request. Codes: `invalid_json`; `invalid_email`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `unauthorized`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (unknown group). Codes: `not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. Codes: `internal`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/suppressions/{id}": {
       "delete": {
         "operationId": "deleteSuppression",
@@ -1310,7 +1427,8 @@
                 "properties": {
                   "url": {
                     "type": "string",
-                    "format": "uri"
+                    "format": "uri",
+                    "description": "Public http(s) URL. Internal addresses are refused here and again at every delivery, after DNS; redirects aren't followed."
                   },
                   "events": {
                     "type": "array",
@@ -1325,7 +1443,8 @@
                       "courier",
                       "sendgrid"
                     ],
-                    "default": "courier"
+                    "default": "courier",
+                    "description": "sendgrid posts SendGrid's event webhook payload (an array of events with sg_event_id, sg_message_id, category and custom args as top-level keys) and signs it SendGrid's way too (X-Twilio-Email-Event-Webhook-Signature/-Timestamp), besides Courier-Signature."
                   }
                 },
                 "required": [
@@ -1358,6 +1477,10 @@
                     "secret": {
                       "type": "string",
                       "description": "`whsec_…` signing secret, shown only here."
+                    },
+                    "public_key": {
+                      "type": "string",
+                      "description": "sendgrid format only: the key that verifies X-Twilio-Email-Event-Webhook-Signature."
                     }
                   },
                   "required": [
@@ -1371,7 +1494,7 @@
             }
           },
           "400": {
-            "description": "Bad request. Codes: `invalid_json`; `invalid_url`; `invalid_format`.",
+            "description": "Bad request. Codes: `invalid_json`; `invalid_url`; `invalid_format`. `invalid_url`: not http(s), or a loopback, private, link-local or other internal address (Courier only delivers webhooks to the public internet).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1437,6 +1560,465 @@
           },
           "404": {
             "description": "Not found. Codes: `not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. Codes: `internal`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWebhook",
+        "summary": "Edit a webhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "description": "Change the URL, events, format or active (false pauses it: new events aren't queued for it). Fields left out stay. Turning a webhook sendgrid-format gives it a SendGrid signing key if it has none.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Webhook id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Event types, or `*` for all. Not empty."
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "courier",
+                      "sendgrid"
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The webhook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request. Codes: `invalid_json`; `invalid_url`; `invalid_format`; `invalid_events`. `invalid_url`: not http(s), or a loopback, private, link-local or other internal address (Courier only delivers webhooks to the public internet).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `unauthorized`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: no such webhook. Codes: `not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. Codes: `internal`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/templates/{slug}/versions/{version}": {
+      "get": {
+        "operationId": "getTemplateVersion",
+        "summary": "One published version with its sources",
+        "tags": [
+          "Templates"
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9._-]+$",
+              "maxLength": 128
+            },
+            "description": "Lowercase letters, digits, `-`, `_` and `.`; up to 128 (groups 64)."
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Published version number."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `unauthorized`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found. Codes: `not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. Codes: `internal`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/{id}/rotate-secret": {
+      "post": {
+        "operationId": "rotateWebhookSecret",
+        "summary": "Rotate a webhook's signing secret",
+        "tags": [
+          "Webhooks"
+        ],
+        "description": "A new `whsec_` secret, shown only here. It takes effect at once: every attempt from now on is signed with it, so update your receiver first or accept both secrets for a while.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Webhook id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "secret": {
+                      "type": "string",
+                      "description": "`whsec_…` signing secret, shown only here."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `unauthorized`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: no such webhook. Codes: `not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. Codes: `internal`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "listWebhookDeliveries",
+        "summary": "A webhook's delivery log",
+        "tags": [
+          "Webhooks"
+        ],
+        "description": "Newest first, each with its attempts (kept 30 days). Page with `before` set to the previous page's `next_before`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Webhook id."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "delivered",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Deliveries older than this id."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookDelivery"
+                      }
+                    },
+                    "next_before": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "deliveries",
+                    "next_before"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request. Codes: `invalid`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `unauthorized`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: no such webhook. Codes: `not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. Codes: `internal`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/{id}/deliveries/{delivery}/redeliver": {
+      "post": {
+        "operationId": "redeliverWebhook",
+        "summary": "Send a delivery again",
+        "tags": [
+          "Webhooks"
+        ],
+        "description": "Queues the delivery to go out now with a fresh retry schedule. The event and its id stay the same, so receivers that dedupe on the id still can.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Webhook id."
+          },
+          {
+            "name": "delivery",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Delivery id."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "const": "pending"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `unauthorized`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: no such webhook or delivery. Codes: `not_found`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1938,8 +2520,10 @@
               "failed",
               "complained",
               "opened",
-              "clicked"
-            ]
+              "clicked",
+              "relayed"
+            ],
+            "description": "relayed: a fallback provider (SendGrid, Mailgun) accepted the message; the provider reports delivery to its own webhooks, not to Courier."
           },
           "recipient": {
             "type": [
@@ -2109,6 +2693,10 @@
           "source": {
             "type": "string",
             "description": "api, sendgrid, mailgun or smtp."
+          },
+          "egress": {
+            "type": "string",
+            "description": "What took the message: kumo (Courier's own IP), sendgrid or mailgun (the app's egress fallback relay), or fallback while it is being re-routed."
           },
           "send_at": {
             "type": "string",
@@ -2451,6 +3039,10 @@
               "sendgrid"
             ]
           },
+          "public_key": {
+            "type": "string",
+            "description": "sendgrid format only: the ECDSA P-256 public key (base64 DER, as SendGrid shows its verification key) that verifies X-Twilio-Email-Event-Webhook-Signature."
+          },
           "active": {
             "type": "boolean"
           },
@@ -2488,6 +3080,124 @@
           "created_at"
         ],
         "description": "`structs.Webhook`."
+      },
+      "WebhookAttempt": {
+        "type": "object",
+        "description": "One POST of a delivery.",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "Attempt number, counting every attempt across redeliveries."
+          },
+          "status_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The receiver's HTTP status; null when no answer came (refused, timed out)."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "n",
+          "status_code",
+          "error",
+          "duration_ms",
+          "at"
+        ]
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "description": "One event for one webhook. Attempts are kept 30 days.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "webhook_id": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string",
+            "description": "delivered, bounced, ... (empty once the event has been pruned)."
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed"
+            ],
+            "description": "pending is queued or retrying; failed means the retries ran out."
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Attempts since it was last queued."
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookAttempt"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "webhook_id",
+          "event_id",
+          "event_type",
+          "status",
+          "attempts",
+          "next_attempt_at",
+          "created_at",
+          "log"
+        ]
       }
     }
   }

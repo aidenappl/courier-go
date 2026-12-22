@@ -20,7 +20,7 @@ description (`openapi/openapi.json`, served at `/v1/openapi.json`). Plan: Nexus
 
 ```text
 courier.go          Client, options, New, the retrying request loop, Send/SendMany/
-                    Validate/App/Message, key redaction (apiKey)
+                    Validate/App/Message/Resubscribe, key redaction (apiKey)
 types.go            Request and response types, mirroring the spec's schemas
 errors.go           *Error, the sentinels (ErrSuppressed, ErrUnauthorized,
                     ErrRateLimited, ErrValidation), error envelope parsing
@@ -105,7 +105,7 @@ suppression for a random `@example.com` address). Never point them at production
 - **Suppression.** A send where every recipient is suppressed is a 422 `suppressed`
   (`ErrSuppressed`, with the addresses and the batch id). Partial suppression is a 202
   with per-recipient `suppressed`.
-- **Not wrapped yet:** templates, suppressions, groups, webhooks CRUD, message listing.
+- **Not wrapped yet:** templates, suppression listing and editing (only `Resubscribe` is), groups, webhooks CRUD, message listing.
   Add them as the API's callers need them, spec-checked like the rest.
 
 ## 7. Ecosystem & related repos

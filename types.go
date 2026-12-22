@@ -143,6 +143,17 @@ type Validation struct {
 	MX         bool   `json:"mx"`
 }
 
+// Resubscribed is the answer to Resubscribe.
+type Resubscribed struct {
+	Email string `json:"email"`
+	Group string `json:"group"`
+	// Removed is how many unsubscribe rows went (0 or 1).
+	Removed int64 `json:"removed"`
+	// Suppressed is why the address is still blocked for the group
+	// (unsubscribe, bounce, complaint, manual, import), or nil.
+	Suppressed *string `json:"suppressed"`
+}
+
 // App is the app a key acts on (spec: App).
 type App struct {
 	ID             int64     `json:"id"`
@@ -193,10 +204,13 @@ type MessageRecord struct {
 	Status          string          `json:"status"`
 	StatusDetail    *string         `json:"status_detail"`
 	Source          string          `json:"source"`
-	SendAt          time.Time       `json:"send_at"`
-	InjectedAt      *time.Time      `json:"injected_at"`
-	DeliveredAt     *time.Time      `json:"delivered_at"`
-	CreatedAt       time.Time       `json:"created_at"`
+	// Egress is what took the message: kumo (Courier's own IP), sendgrid or
+	// mailgun (the app's fallback relay), or fallback while it is re-routed.
+	Egress      string     `json:"egress,omitempty"`
+	SendAt      time.Time  `json:"send_at"`
+	InjectedAt  *time.Time `json:"injected_at"`
+	DeliveredAt *time.Time `json:"delivered_at"`
+	CreatedAt   time.Time  `json:"created_at"`
 	// OpenedAt and ClickedAt are the first open and click, with tracking on.
 	// OpenCount includes machine opens (Apple Mail Privacy Protection,
 	// image proxies).

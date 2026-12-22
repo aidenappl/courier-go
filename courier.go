@@ -305,6 +305,23 @@ func (c *Client) Validate(ctx context.Context, email, group string) (*Validation
 	return &v, nil
 }
 
+// Resubscribe lifts the app's unsubscribe for email when the person has
+// opted in again (POST /v1/suppressions/resubscribe): in group, or the
+// app-wide unsubscribe when group is "". Bounces, complaints and manual
+// blocks are never lifted; Suppressed says if the address is still blocked
+// for the group and why. Calling it when nothing is suppressed is fine.
+func (c *Client) Resubscribe(ctx context.Context, email, group string) (*Resubscribed, error) {
+	var r Resubscribed
+	body := struct {
+		Email string `json:"email"`
+		Group string `json:"group,omitempty"`
+	}{email, group}
+	if err := c.do(ctx, http.MethodPost, "/v1/suppressions/resubscribe", body, "", &r); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // App is the app the client's key acts on (GET /v1/app): a cheap way to
 // check a key.
 func (c *Client) App(ctx context.Context) (*App, error) {

@@ -319,6 +319,28 @@ func TestOptions(t *testing.T) {
 	}
 }
 
+func TestResubscribe(t *testing.T) {
+	c, rc := newTest(t,
+		answer{status: 200, body: `{"email":"a@example.org","group":"newsletter","removed":1,"suppressed":null}`},
+		answer{status: 200, body: `{"email":"b@example.org","group":"","removed":0,"suppressed":"bounce"}`},
+	)
+	ctx := context.Background()
+	r, err := c.Resubscribe(ctx, "a@example.org", "newsletter")
+	if err != nil || r.Removed != 1 || r.Suppressed != nil {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if rc.seen[0].Method != "POST" || rc.seen[0].URL.Path != "/v1/suppressions/resubscribe" || string(rc.bodies[0]) != `{"email":"a@example.org","group":"newsletter"}` {
+		t.Errorf("request %s %s %s", rc.seen[0].Method, rc.seen[0].URL.Path, rc.bodies[0])
+	}
+	r, err = c.Resubscribe(ctx, "b@example.org", "")
+	if err != nil || r.Removed != 0 || r.Suppressed == nil || *r.Suppressed != "bounce" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if string(rc.bodies[1]) != `{"email":"b@example.org"}` {
+		t.Errorf("app-wide body %s", rc.bodies[1])
+	}
+}
+
 func TestValidateAppMessage(t *testing.T) {
 	c, rc := newTest(t,
 		answer{status: 200, body: `{"email":"a@gmial.com","result":"risky","suggestion":"a@gmail.com","suppressed":false,"disposable":false,"mx":true}`},
