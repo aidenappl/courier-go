@@ -44,7 +44,9 @@ jobs:
             echo "gofmt -s needed on:"; echo "$unformatted"; exit 1
           fi
 
+      # go mod tidy -diff exists from Go 1.23.
       - name: Tidy
+        if: matrix.go == 'stable'
         run: go mod tidy -diff
 
       - name: Vet
