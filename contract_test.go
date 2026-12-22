@@ -3,7 +3,8 @@
 // Contract tests against a running courier-api: go test -tags contract ./...
 // with COURIER_TEST_URL (e.g. http://localhost:8110), COURIER_TEST_KEY (a
 // crr_ key for an app in shadow mode, so nothing is delivered) and
-// COURIER_TEST_FROM (an address on a domain the app may send from). See
+// COURIER_TEST_FROM (an address on a domain the app may send from), and
+// optionally COURIER_TEST_CAPTURE_KEY (a crr_test_ key for the same app). See
 // AGENTS.md "Contract tests". They add one suppression for a random
 // @example.com address.
 
@@ -76,6 +77,25 @@ func TestContract(t *testing.T) {
 		m, err := c.Message(ctx, res.Messages[0].ID)
 		if err != nil || m.To != to || m.Subject != "courier-go 1" || m.BatchID != res.BatchID {
 			t.Fatalf("%+v %v", m, err)
+		}
+	})
+
+	t.Run("tracking override", func(t *testing.T) {
+		res, err := c.Send(ctx, Message{From: from, To: To(randomAddress()), Subject: "x", HTML: `<a href="https://example.com">x</a>`,
+			Sandbox: true, Tracking: &Tracking{Opens: Bool(true), Clicks: Bool(false)}})
+		if err != nil || len(res.Messages) != 1 {
+			t.Fatalf("%+v %v", res, err)
+		}
+	})
+
+	t.Run("test key captures", func(t *testing.T) {
+		k := os.Getenv("COURIER_TEST_CAPTURE_KEY")
+		if k == "" {
+			t.Skip("COURIER_TEST_CAPTURE_KEY not set")
+		}
+		res, err := New(k, WithBaseURL(c.baseURL)).Send(ctx, Message{From: from, To: To(randomAddress()), Subject: "x", Text: "x"})
+		if err != nil || res.Messages[0].Status != StatusCaptured {
+			t.Fatalf("%+v %v", res, err)
 		}
 	})
 

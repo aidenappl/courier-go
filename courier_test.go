@@ -64,6 +64,7 @@ func TestSendRequest(t *testing.T) {
 	res, err := c.Send(context.Background(), Message{
 		From: "hello@app.test", To: To("Sam <sam@example.com>"), Subject: "Hi {{name}}",
 		HTML: "<p>hi</p>", Data: map[string]any{"name": "Sam"}, Tags: []string{"welcome"},
+		Tracking: &Tracking{Clicks: Bool(false)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +91,9 @@ func TestSendRequest(t *testing.T) {
 	to := body["to"].([]any)[0].(map[string]any)
 	if to["email"] != "sam@example.com" || to["name"] != "Sam" {
 		t.Errorf("to = %v", to)
+	}
+	if tr, _ := json.Marshal(body["tracking"]); string(tr) != `{"clicks":false}` {
+		t.Errorf("tracking = %s, want clicks off and opens left to the app", tr)
 	}
 	for _, absent := range []string{"personalizations", "sandbox", "IdempotencyKey", "send_at"} {
 		if _, ok := body[absent]; ok {

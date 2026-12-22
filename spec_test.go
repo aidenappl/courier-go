@@ -33,6 +33,7 @@ var specSchemas = []struct {
 	{"Message", MessageRecord{}, nil},
 	{"Body", Body{}, nil},
 	{"SuppressedAddress", SuppressedAddress{}, nil},
+	{"SendRequest.tracking", Tracking{}, nil},
 }
 
 type schema struct {
@@ -78,6 +79,12 @@ func jsonFields(v any) map[string]bool {
 
 func TestTypesMatchSpec(t *testing.T) {
 	schemas := loadSpec(t)
+	// Inline schemas the types mirror too.
+	var tracking schema
+	if err := json.Unmarshal(schemas["SendRequest"].Properties["tracking"], &tracking); err != nil {
+		t.Fatalf("SendRequest.tracking: %v", err)
+	}
+	schemas["SendRequest.tracking"] = tracking
 	for _, m := range specSchemas {
 		t.Run(m.schema, func(t *testing.T) {
 			s, ok := schemas[m.schema]

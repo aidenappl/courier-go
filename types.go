@@ -80,9 +80,9 @@ type Message struct {
 	// Sandbox validates and records without sending: messages end
 	// "shadowed".
 	Sandbox bool `json:"sandbox,omitempty"`
-	// TODO(APL-892 C2): Tracking *Tracking `json:"tracking,omitempty"`, the
-	// per-send {opens, clicks} override, once courier-api#13 merges and
-	// the spec carries it.
+	// Tracking overrides the app's open and click tracking for this send;
+	// nil uses the app's settings.
+	Tracking *Tracking `json:"tracking,omitempty"`
 
 	// Personalizations is set by SendMany.
 	Personalizations []Personalization `json:"personalizations,omitempty"`
@@ -92,6 +92,20 @@ type Message struct {
 	// reused across that call's retries.
 	IdempotencyKey string `json:"-"`
 }
+
+// Tracking is a per-send override of open and click tracking (spec:
+// SendRequest.tracking). A nil field uses the app's setting: Bool(false)
+// turns it off for this send.
+type Tracking struct {
+	// Opens adds the open pixel.
+	Opens *bool `json:"opens,omitempty"`
+	// Clicks rewrites http(s) links through the click redirect (never
+	// mailto: or unsubscribe links).
+	Clicks *bool `json:"clicks,omitempty"`
+}
+
+// Bool is a *bool, for Tracking.
+func Bool(v bool) *bool { return &v }
 
 // Recipient statuses in a SendResult.
 const (
@@ -146,7 +160,9 @@ type App struct {
 }
 
 // EventData is a delivery event (spec: Event): delivered, deferred,
-// bounced, expired, failed or complained.
+// bounced, expired, failed, complained, opened or clicked. For opened the
+// Detail is the user agent, for clicked the URL; Classification
+// "machine:<why>" marks an automated open or click.
 type EventData struct {
 	ID             string    `json:"id"`
 	MessageID      *string   `json:"message_id"`
@@ -181,8 +197,15 @@ type MessageRecord struct {
 	InjectedAt      *time.Time      `json:"injected_at"`
 	DeliveredAt     *time.Time      `json:"delivered_at"`
 	CreatedAt       time.Time       `json:"created_at"`
-	Events          []EventData     `json:"events,omitempty"`
-	Body            *Body           `json:"body,omitempty"`
+	// OpenedAt and ClickedAt are the first open and click, with tracking on.
+	// OpenCount includes machine opens (Apple Mail Privacy Protection,
+	// image proxies).
+	OpenedAt   *time.Time  `json:"opened_at"`
+	ClickedAt  *time.Time  `json:"clicked_at"`
+	OpenCount  int         `json:"open_count"`
+	ClickCount int         `json:"click_count"`
+	Events     []EventData `json:"events,omitempty"`
+	Body       *Body       `json:"body,omitempty"`
 }
 
 // Body is a message's rendered content, kept 30 days (spec: Body).

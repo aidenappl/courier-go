@@ -1794,6 +1794,21 @@
           "sandbox": {
             "type": "boolean",
             "description": "Validate and record without sending: messages end `shadowed`."
+          },
+          "tracking": {
+            "type": "object",
+            "description": "Per-message override of the app's open and click tracking (omit a field to use the app's setting). Links are rewritten when the message is built; `mailto:` and unsubscribe links never are.",
+            "properties": {
+              "opens": {
+                "type": "boolean",
+                "description": "Add the open pixel."
+              },
+              "clicks": {
+                "type": "boolean",
+                "description": "Rewrite http(s) links through the click redirect."
+              }
+            },
+            "additionalProperties": false
           }
         },
         "description": "`routers.sendBody`. Recipients come from `to` and every personalization's `to`: 1 to 1000 in total. Content is html, text or a template.",
@@ -1921,7 +1936,9 @@
               "bounced",
               "expired",
               "failed",
-              "complained"
+              "complained",
+              "opened",
+              "clicked"
             ]
           },
           "recipient": {
@@ -1946,7 +1963,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The remote server's answer; for opened the user agent, for clicked the URL."
           },
           "mx": {
             "type": [
@@ -1958,7 +1976,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Bounce classification, or `machine:<why>` on an opened/clicked event that looks automated (apple_mpp, gmail_image_proxy, yahoo_image_proxy, head_request, no_user_agent, scanner)."
           },
           "occurred_at": {
             "type": "string",
@@ -2108,6 +2127,30 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "First open (open tracking)."
+          },
+          "clicked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "First click (click tracking)."
+          },
+          "open_count": {
+            "type": "integer",
+            "description": "Opens recorded, including machine opens (Apple Mail Privacy Protection, image proxies)."
+          },
+          "click_count": {
+            "type": "integer",
+            "description": "Clicks recorded."
           },
           "created_at": {
             "type": "string",
