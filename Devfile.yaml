@@ -1,0 +1,29 @@
+commands:
+    - name: build
+      description: Build the library
+      run: go build ./...
+      syncAfter: false
+    - name: test
+      description: Run tests
+      run: go test ./...
+      syncAfter: false
+    - name: contract
+      description: Contract tests against a running courier-api (needs COURIER_TEST_URL, COURIER_TEST_KEY, COURIER_TEST_FROM; see AGENTS.md)
+      run: go test -tags contract -run TestContract -v ./...
+      syncAfter: false
+    - name: fmt
+      description: Format code
+      run: gofmt -w -s .
+      syncAfter: false
+    - name: vet
+      description: Run go vet
+      run: go vet ./... && go vet -tags contract ./...
+      syncAfter: false
+    - name: check
+      description: Run all checks
+      run: gofmt -w -s . && go vet ./... && go test ./...
+      syncAfter: false
+    - name: spec
+      description: Refresh testdata/openapi.json from production
+      run: curl -fsS https://courier.appleby.cloud/v1/openapi.json -o testdata/openapi.json
+      syncAfter: false
