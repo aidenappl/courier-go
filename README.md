@@ -87,8 +87,14 @@ says if the address is still blocked for that group and why.
 ## Idempotency and retries
 
 - Every send carries an `Idempotency-Key`: `Message.IdempotencyKey`, or one generated per
-  call. Retries of that call reuse it, so a retried send is never sent twice. Courier
-  replays the first answer for the same key for 24 hours.
+  call. Retries of that call reuse it, so a retried send is never sent twice.
+- Courier replays a stored answer for the same key for 24 hours, but stores only
+  answers of a send that ran (202, and the all-suppressed 422 `suppressed`) or of an
+  invalid request (400, 413). A refusal that sent nothing is not stored: 403
+  `domain_not_granted`, 404 `unknown_template`/`unknown_template_version`, 422
+  `domain_not_verified`/`template_not_published`/`template_error`, 423 `app_paused`,
+  429 `rate_limited`/`daily_limit` and 5xx. Retry those with the **same** key once the
+  cause is fixed; you don't need a new one.
 - A 429 or 5xx answer, a network error or an attempt timeout is retried
   `WithMaxRetries` times (default 2), backing off 500 ms, 1 s, 2 s, … (capped at 8 s,
   with jitter), or as long as `Retry-After` says (capped at a minute).
