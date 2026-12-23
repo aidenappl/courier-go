@@ -48,16 +48,19 @@ runners.
 
 ### Contract tests
 
-`contract_test.go` runs the client against a real courier-api. **They are not in CI**:
-courier-api is private and this repo is public, so CI would need a token that can read
-courier-api, exposed to a public workflow. Run them by hand before a release or after an
-API change:
+`contract_test.go` runs the client against a real courier-api. **courier-api's CI runs
+them** (its `.github/workflows/contract.yml`, on every courier-api PR and push to `main`):
+it checks out this repo at `main`, starts the API under test, bootstraps an app with
+`scripts/contract/bootstrap.sh` and runs the command below. This repo's own CI doesn't (it
+is public, courier-api is private), so a client change that needs a new API lands in
+courier-api first. To run them by hand before a release:
 
 1. In courier-api: `dev up`, then run the API (`dev run`, port 8110, or another port and
    database of your own).
-2. With the admin token, create an org, an app in **shadow mode** (nothing is
-   delivered), a sending domain the app may use, a `crr_live_` key and optionally a
-   `crr_test_` key (`POST /admin/v1/apps/{app}/keys` with `{"name": "...", "test": true}`).
+2. In courier-api, `COURIER_URL=http://localhost:8110 COURIER_ADMIN_TOKEN=<dev admin token>
+   scripts/contract/bootstrap.sh` prints the `COURIER_TEST_*` values (an org, an app in
+   **shadow mode** so nothing is delivered, a granted domain, a `crr_live_` and a
+   `crr_test_` key).
 3. Run:
 
    ```sh
