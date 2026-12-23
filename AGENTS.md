@@ -110,6 +110,9 @@ suppression for a random `@example.com` address). Never point them at production
   with per-recipient `suppressed`.
 - **Not wrapped yet:** templates, suppression listing and editing (only `Resubscribe` is), groups, webhooks CRUD, message listing.
   Add them as the API's callers need them, spec-checked like the rest.
+- **Templates.** `Message.Template` is passed through as is: the API resolves it (the app's
+  own template, then its organization's; `org:<slug>` for the organization's explicitly;
+  courier-api AGENTS.md *Org templates*). Organization templates need no client change.
 
 ## 7. Ecosystem & related repos
 

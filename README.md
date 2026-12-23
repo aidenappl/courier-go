@@ -55,6 +55,19 @@ client.Send(ctx, courier.Message{
 })
 ```
 
+`Template` names a template of the key's app **or of its organization**. Courier looks for
+the app's own template first (by slug, id or alias such as a SendGrid `d-…` id), then the
+organization's. `"org:<slug>"` names the organization's explicitly, past an app template of
+the same slug:
+
+```go
+client.Send(ctx, courier.Message{To: courier.To("sam@example.com"), Template: "org:welcome"})
+```
+
+App first means that adding an organization template never changes what an app with its own
+template of that name sends. The message records the template id and version actually sent
+(`client.Message(ctx, id)`), and an organization template's unsubscribe group is looked up in the sending app.
+
 Per-recipient data with `SendMany` (personalizations; 1–1000 recipients in all):
 
 ```go
@@ -177,6 +190,11 @@ The webhook must use the `courier` format (the default), not `sendgrid`.
 Templates, suppression listing and editing (beyond `Resubscribe`), groups, webhook management and message listing are in the API
 (see the OpenAPI description) but not in this client yet. Call them with any HTTP client
 and the same key.
+
+The template endpoints (`/v1/templates…`) return each template's `scope` (`app` or `org`),
+`overridden` (an org template hidden by the app's own of the same slug), `test_data`, and
+`app_id: null` for an organization template. Nothing in this client reads them, so current
+versions work unchanged.
 
 ## Development
 
